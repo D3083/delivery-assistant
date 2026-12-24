@@ -10,6 +10,26 @@
 
 ---
 
+## 立即运行（Windows 一键，无需任何配置）
+
+1. 下载项目：右上角 **Code → Download ZIP**，或直接下 [Release 打包文件](https://github.com/D3083/vietnam-delivery-assistant/releases/latest)
+2. 解压后双击 **`start.bat`**（电脑需装 Python 3.10+，首次运行会自动安装依赖并打开浏览器）
+3. 用演示账号 **13800000001 / 123456** 登录，即可看到任务、地图、运营、定位诊断全部功能
+
+> GitHub 只能托管代码，不能在网页里直接运行 Python 服务。要看到实际运行效果，按上面 3 步在本机启动即可（约 1 分钟），启动后地址是 http://127.0.0.1:5001 。
+
+### 运行截图
+
+| 任务列表 | 任务详情 | 地图路线 |
+| --- | --- | --- |
+| ![](docs/screenshots/1-任务列表.jpg) | ![](docs/screenshots/2-任务详情.jpg) | ![](docs/screenshots/3-地图路线.jpg) |
+
+| 运营看板 | 确认送达 | 定位诊断 |
+| --- | --- | --- |
+| ![](docs/screenshots/4-运营看板.jpg) | ![](docs/screenshots/6-确认送达.jpg) | ![](docs/screenshots/5-定位诊断.jpg) |
+
+---
+
 ## 一、对应岗位职责
 
 | 岗位职责 | 本项目实现 | 对应文件 |
@@ -46,7 +66,7 @@ python -m pip install -r requirements.txt
 python app.py
 ```
 
-Windows 也可直接双击 `start.bat`。
+Windows 推荐直接双击 `start.bat`：自动检测 Python、首次自动装依赖、启动后自动打开浏览器。
 
 - 电脑访问：<http://127.0.0.1:5001>
 - 手机访问：`http://电脑局域网IP:5001`（同一 WiFi，防火墙放行 5001）
