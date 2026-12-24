@@ -1,0 +1,11 @@
+# 运行产物（数据库、日志、缓存）
+data/
+logs/
+__pycache__/
+*.pyc
+
+# 编辑器 / 系统
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
