@@ -206,33 +206,33 @@ class CrawlerTest(BaseCase):
         self.addCleanup(self._patch.stop)
 
     def test_parse_price(self):
-        self.assertEqual(ai_extract.parse_price("₫299.000"), 299000)
-        self.assertEqual(ai_extract.parse_price("1.290.000₫"), 1290000)
-        self.assertEqual(ai_extract.parse_price("159,000"), 159000)
+        self.assertEqual(ai_extract.parse_price("¥29.9"), 29.9)
+        self.assertEqual(ai_extract.parse_price("1,290"), 1290)
+        self.assertEqual(ai_extract.parse_price("159"), 159)
         self.assertIsNone(ai_extract.parse_price(""))
 
     def test_parse_sold(self):
-        self.assertEqual(ai_extract.parse_sold("Đã bán 1,2k"), 1200)
-        self.assertEqual(ai_extract.parse_sold("Đã bán 3,5k"), 3500)
-        self.assertEqual(ai_extract.parse_sold("Đã bán 980"), 980)
+        self.assertEqual(ai_extract.parse_sold("已售 1.2k"), 1200)
+        self.assertEqual(ai_extract.parse_sold("已售 3.5万"), 35000)
+        self.assertEqual(ai_extract.parse_sold("已售 980"), 980)
         self.assertEqual(ai_extract.parse_sold(""), 0)
 
     def test_category_detect(self):
-        self.assertEqual(ai_extract.detect_category("Tai nghe Bluetooth"), "数码配件")
-        self.assertEqual(ai_extract.detect_category("Cà phê G7 3in1"), "食品饮料")
-        self.assertEqual(ai_extract.detect_category("Kem chống nắng SPF50"), "美妆个护")
+        self.assertEqual(ai_extract.detect_category("蓝牙耳机 TWS Pro 2"), "数码配件")
+        self.assertEqual(ai_extract.detect_category("瑞幸 生椰拿铁 双杯装"), "食品饮料")
+        self.assertEqual(ai_extract.detect_category("防晒喷雾 SPF50+"), "美妆个护")
 
     def test_brand_detect(self):
-        self.assertEqual(ai_extract.detect_brand("Sạc dự phòng Anker 20000mAh"), "Anker")
-        self.assertEqual(ai_extract.detect_brand("Nồi chiên Sunhouse 5L"), "Sunhouse")
+        self.assertEqual(ai_extract.detect_brand("百果园 鲜切水果拼盘"), "百果园")
+        self.assertEqual(ai_extract.detect_brand("钱大妈 生鲜蔬菜组合装"), "钱大妈")
 
     def test_rule_extract(self):
-        raw = {"title": "Tai nghe Bluetooth TWS Pro 2 - Giảm 50% | Shop ABC",
-               "price_text": "299.000₫", "sold_text": "Đã bán 1,2k", "shop": "ABC"}
+        raw = {"title": "瑞幸 生椰拿铁 双杯装 - 8折 | 瑞幸咖啡（龙华店）",
+               "price_text": "¥35", "sold_text": "已售 1.2k", "shop": "瑞幸咖啡（龙华店）"}
         out = ai_extract.extract(raw)
-        self.assertEqual(out["price_vnd"], 299000)
+        self.assertEqual(out["price_vnd"], 35)
         self.assertEqual(out["sold_count"], 1200)
-        self.assertEqual(out["category"], "数码配件")
+        self.assertEqual(out["category"], "食品饮料")
         self.assertGreater(out["confidence"], 0.7)
 
     def test_spider_local(self):

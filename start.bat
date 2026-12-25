@@ -1,10 +1,10 @@
 @echo off
 chcp 65001 >nul
 cd /d "%~dp0"
-title 深圳配送助手 - 一键启动
+title 配送小助手 - 一键启动
 
 echo ============================================
-echo   深圳配送助手 Shenzhen Delivery  一键启动
+echo   配送小助手 Delivery Assistant  一键启动
 echo ============================================
 
 rem ---- 1. 找一个可用的 Python ----

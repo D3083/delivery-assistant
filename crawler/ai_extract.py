@@ -1,7 +1,7 @@
 """AI 字段抽取：把爬到的杂乱标题、价格文本整理成结构化商品数据。
 
 两种模式：
-- llm   ：配置了 AI_API_KEY 时调用大模型接口，按 JSON schema 返回；
+- llm   ：配置了大模型密钥时调用大模型接口，按 JSON schema 返回；
 - rule  ：未配置时使用本地规则（品牌词典 + 正则 + 类目关键词），离线也能跑。
 大模型返回结果会做字段校验，失败自动退回规则模式，保证流水线不中断。
 """
@@ -12,43 +12,36 @@ import requests
 
 import config
 
-BRANDS = ["Samsung", "Xiaomi", "Apple", "Anker", "Baseus", "Logitech", "Trung Nguyên",
-          "Vinamilk", "Sabeco", "Lock&Lock", "Sunhouse", "Thiên Long", "Kingfood",
-          "G7", "Lavie", "Coca-Cola", "Unilever", "Nivea", "Sunplay",
-          "瑞幸", "百果园", "钱大妈", "嘻来碗", "华润万家", "美宜佳", "麦当劳", "喜茶", "星巴克"]
+BRANDS = ["瑞幸", "百果园", "钱大妈", "嘻来碗", "华润万家", "美宜佳", "麦当劳",
+          "喜茶", "星巴克", "奈雪", "蜜雪冰城", "沃尔玛", "盒马"]
 
 CATEGORY_RULES = [
-    ("数码配件", ["tai nghe", "耳机", "蓝牙", "ốp lưng", "手机壳", "sạc", "cáp", "chuột", "bàn phím"]),
-    ("食品饮料", ["cà phê", "咖啡", "hạt điều", "腰果", "bánh", "饼", "nước mắm", "鱼露",
-                  "phở", "米粉", "bia", "啤酒",
-                  "拿铁", "奶茶", "水果", "生鲜", "蔬菜", "麻辣烫", "套餐", "果汁", "盒饭"]),
-    ("美妆个护", ["kem chống nắng", "防晒", "sữa rửa mặt", "洗面奶", "son", "口红"]),
-    ("鞋服箱包", ["giày", "鞋", "dép", "凉鞋", "túi", "包", "áo", "衣服"]),
-    ("家居日用", ["nồi", "锅", "hộp", "盒", "bình", "杯", "đèn", "灯",
-                  "日用", "洗衣液", "纸巾", "抽纸", "雨伞", "清洁"]),
+    ("数码配件", ["耳机", "蓝牙", "充电", "数据线", "手机壳", "充电宝", "键盘", "鼠标"]),
+    ("食品饮料", ["咖啡", "拿铁", "奶茶", "水果", "生鲜", "蔬菜", "麻辣烫", "套餐",
+                  "果汁", "盒饭", "啤酒", "坚果", "零食", "面包"]),
+    ("美妆个护", ["防晒", "洗面奶", "口红", "面膜", "洗发水"]),
+    ("鞋服箱包", ["鞋", "凉鞋", "拖鞋", "包", "衣服", "T恤"]),
+    ("家居日用", ["锅", "饭盒", "杯", "灯", "日用", "洗衣液", "纸巾", "抽纸",
+                  "雨伞", "清洁", "垃圾袋"]),
 ]
 
-STOPWORDS = {"và", "cho", "với", "của", "siêu", "hot", "sale", "giảm", "giá", "chính",
-             "hãng", "mới", "loại", "combo", "tặng", "kèm", "freeship"}
+STOPWORDS = {"已售", "包邮", "热销", "特价", "新品", "秒杀", "满减", "组合", "套装",
+             "整箱", "口味", "可选", "当日", "现切", "现磨"}
 
-PRICE_RE = re.compile(r"([\d.,]+)\s*(?:₫|đ|vnd|VNĐ)?", re.IGNORECASE)
-SOLD_RE = re.compile(r"([\d.,]+)\s*([kKmM]?)")
+SOLD_RE = re.compile(r"([\d.,]+)\s*([kKmM万]?)")
 PROMO_RE = re.compile(r"(-?\s?\d{1,2}\s?%)", re.IGNORECASE)
 
 
 def parse_price(text):
-    """把 '₫299.000'、'1.250.000₫'、'299,000'、'¥29.9' 统一成数字价格。
+    """把 '¥29.9'、'1,290'、'299'、'29.90 元' 统一成数字价格（人民币元）。
 
-    带越南盾符号的按千分位整除（越南盾无小数）；人民币保留 1~2 位小数。
+    千分位逗号/点会被还原成整数；有小数则保留 1~2 位。
     """
     if text is None:
         return None
     if isinstance(text, (int, float)):
         return round(float(text), 2)
     s = str(text).strip()
-    if any(mark in s.lower() for mark in ("₫", "đ", "vnd")):
-        digits = re.sub(r"[^\d]", "", s)
-        return int(digits) if digits else None
     m = re.search(r"\d[\d,.]*", s)
     if not m:
         return None
@@ -62,27 +55,26 @@ def parse_price(text):
 
 
 def parse_sold(text):
-    """把 '已售 1,200'、'Đã bán 1,2k' 解析成整数。"""
+    """把 '已售 1,200'、'已售 1.2k' 解析成整数。"""
     if not text:
         return 0
-    cleaned = str(text).replace("Đã bán", "").replace("已售", "")
+    cleaned = str(text).replace("已售", "")
     m = SOLD_RE.search(cleaned)
     if not m:
         return 0
     raw, unit = m.group(1), m.group(2).lower()
-    if re.fullmatch(r"\d{1,3}(,\d{3})+", raw):
-        value = float(raw.replace(",", ""))
-    else:
-        num = raw.replace(".", "").replace(",", ".")
+    if unit:
         try:
-            value = float(num)
+            value = float(raw.replace(",", ""))
         except ValueError:
             return 0
-    if unit == "k":
-        value *= 1000
-    elif unit == "m":
-        value *= 1000000
-    return int(value)
+        return int(value * {"k": 1000, "m": 1000000, "万": 10000}[unit])
+    if re.fullmatch(r"\d{1,3}(,\d{3})+", raw):
+        return int(raw.replace(",", ""))
+    try:
+        return int(float(raw.replace(",", "")))
+    except ValueError:
+        return 0
 
 
 def detect_category(title):

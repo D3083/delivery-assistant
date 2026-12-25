@@ -1,4 +1,4 @@
-# 配送小助手（Shenzhen Delivery）
+# 配送小助手（Delivery Assistant）
 
 面向深圳本地的同城配送骑手端 App，附带配送运营自动化（AI 爬虫）与 AI 小助手客服能力。
 移动端单页应用，手机浏览器直接打开即可使用，也可添加到主屏幕。
@@ -13,7 +13,7 @@
 
 ## 立即运行（Windows 一键，无需任何配置）
 
-1. 下载项目：右上角 **Code → Download ZIP**，或直接下 [Release 打包文件](https://github.com/D3083/vietnam-delivery-assistant/releases/latest)
+1. 下载项目：右上角 **Code → Download ZIP**，或直接下 [Release 打包文件](https://github.com/D3083/delivery-assistant/releases/latest)
 2. 解压后双击 **`start.bat`**（电脑需装 Python 3.10+，首次运行会自动安装依赖并打开浏览器）
 3. 用演示账号 **13800000001 / 123456** 登录，即可看到任务、地图、运营、定位诊断全部功能
 
