@@ -7,6 +7,7 @@ import os
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, BASE)
@@ -158,29 +159,38 @@ class LocationTest(BaseCase):
 
 
 class RouteTest(BaseCase):
-    def test_recommend_from_history(self):
+    def test_recommend_roadnet(self):
         task = db.query_one(
             "SELECT t.* FROM tasks t JOIN customers c ON c.id = t.customer_id "
-            "WHERE c.district = 'Quận 1' AND t.status = 'pending' LIMIT 1")
+            "WHERE c.district = '南山区' AND t.status = 'pending' LIMIT 1")
         if not task:
             self.skipTest("无对应城区任务")
         r = self.client.get(f"/api/v1/tasks/{task['id']}/route-recommend", headers=self.h)
         data = r.get_json()["data"]
-        self.assertIn(data["source"], ("history", "straight"))
+        self.assertIn(data["source"], ("roadnet", "straight"))
         self.assertGreaterEqual(len(data["points"]), 2)
         self.assertIn("reason", data)
+        if data["source"] == "roadnet":
+            self.assertGreater(len(data["steps"]), 0)
+            self.assertIn("traffic", data)
+            self.assertGreater(len(data["alternatives"]), 0)
 
-    def test_recommend_fallback(self):
-        cid = db.execute(
-            "INSERT INTO customers(name, phone, address, district, lat, lng) "
-            "VALUES ('测试客户','0900000000','测试地址','Đảo Phú Quốc',10.22,103.96)")
-        tid = db.execute(
-            "INSERT INTO tasks(order_no, customer_id, rider_id, status, goods) "
-            "VALUES ('TEST-FALLBACK', ?, 1, 'pending', '测试包裹')", (cid,))
-        r = self.client.get(f"/api/v1/tasks/{tid}/route-recommend", headers=self.h)
+    def test_recommend_avoid_strategy(self):
+        task = db.query_one("SELECT * FROM tasks WHERE status = 'pending' LIMIT 1")
+        if not task:
+            self.skipTest("无待接单任务")
+        r = self.client.get(f"/api/v1/tasks/{task['id']}/route-recommend?strategy=avoid",
+                            headers=self.h)
         data = r.get_json()["data"]
-        self.assertEqual(data["source"], "straight")
-        self.assertEqual(data["confidence"], 0.0)
+        self.assertIn(data["strategy"], ("avoid", "fastest"))
+        self.assertGreater(data["distance_m"], 0)
+
+    def test_traffic_snapshot(self):
+        r = self.client.get("/api/v1/traffic/roads", headers=self.h)
+        data = r.get_json()["data"]
+        self.assertGreater(len(data["roads"]), 50)
+        self.assertEqual(len(data["levels"]), 4)
+        self.assertIn("updated", data)
 
     def test_history_list(self):
         r = self.client.get("/api/v1/routes/history?limit=5", headers=self.h)
@@ -188,6 +198,13 @@ class RouteTest(BaseCase):
 
 
 class CrawlerTest(BaseCase):
+    def setUp(self):
+        super().setUp()
+        # 规则抽取用例固定走本地规则，避免受真实大模型通道影响
+        self._patch = mock.patch.object(ai_extract, "llm_conf", lambda: ("", "", ""))
+        self._patch.start()
+        self.addCleanup(self._patch.stop)
+
     def test_parse_price(self):
         self.assertEqual(ai_extract.parse_price("₫299.000"), 299000)
         self.assertEqual(ai_extract.parse_price("1.290.000₫"), 1290000)
@@ -279,7 +296,7 @@ class OpsTest(BaseCase):
 class DeliverTest(BaseCase):
     def test_full_flow(self):
         task = db.query_one(
-            "SELECT * FROM tasks WHERE status = 'pending' AND rider_id = 1 ORDER BY id LIMIT 1")
+            "SELECT * FROM tasks WHERE status = 'pending' AND rider_id IS NULL ORDER BY id LIMIT 1")
         tid = task["id"]
         self.client.post(f"/api/v1/tasks/{tid}/accept", headers=self.h)
         for i in range(3):
@@ -298,7 +315,7 @@ class DeliverTest(BaseCase):
     def test_route_history_saved_after_deliver(self):
         before = db.query_one("SELECT COUNT(*) AS c FROM route_history")["c"]
         task = db.query_one(
-            "SELECT * FROM tasks WHERE status = 'pending' AND rider_id = 1 ORDER BY id DESC LIMIT 1")
+            "SELECT * FROM tasks WHERE status = 'pending' AND rider_id IS NULL ORDER BY id DESC LIMIT 1")
         tid = task["id"]
         self.client.post(f"/api/v1/tasks/{tid}/accept", headers=self.h)
         self.client.post(f"/api/v1/rider/location",
@@ -310,6 +327,22 @@ class DeliverTest(BaseCase):
             self.client.post(f"/api/v1/tasks/{tid}/status", json={"status": step}, headers=self.h)
         after = db.query_one("SELECT COUNT(*) AS c FROM route_history")["c"]
         self.assertEqual(after, before + 1)
+
+
+class MetaTest(BaseCase):
+    """版本与可观测性：健康检查扩展字段、请求链路 ID。"""
+
+    def test_health_has_version(self):
+        data = self.client.get("/health").get_json()["data"]
+        self.assertIn("version", data)
+        self.assertIn("uptime_min", data)
+        self.assertEqual(data["name"], "配送小助手")
+
+    def test_response_has_request_id(self):
+        r = self.client.get("/api/v1/meta/version")
+        self.assertTrue(r.headers.get("X-Request-Id"))
+        self.assertEqual(r.get_json()["code"], 0)
+        self.assertIn("version", r.get_json()["data"])
 
 
 if __name__ == "__main__":

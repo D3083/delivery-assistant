@@ -8,7 +8,7 @@ from crawler import ai_extract
 from crawler.spider import ShopSpider, local_file_base
 from services import ops_service
 
-PRICE_MIN, PRICE_MAX = 1000, 50000000
+PRICE_MIN, PRICE_MAX = 1, 500000
 
 
 def _sku_of(raw):

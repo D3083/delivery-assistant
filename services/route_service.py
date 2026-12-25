@@ -1,10 +1,10 @@
-"""路线推荐：基于历史轨迹的相似任务路线复用。
+"""路线推荐：基于自建路网与实时路况规划路线（贴近高德导航的规划方式）。
 
-思路：
-1. 取目标客户所在城区的历史路线样本；
-2. 用「直线距离差 + 时间新旧」打分，挑最相似的一条；
-3. 把骑手当前位置接到历史路线上离他最近的节点，再补上客户终点；
-4. 无样本时退化为直线参考路线，并明确告知来源，避免误导。
+流程：
+1. 取骑手当前位置与客户坐标，吸附到最近路口；
+2. 用 A* 在路网上按「实际通行时间」寻路，时间由路况等级折算的速度决定；
+3. 输出转向指引、红绿灯数量、路况构成，并给出「最快 / 少拥堵」两条备选；
+4. 路网不可用时退化为直线估算，并明确标注来源，避免误导。
 """
 import json
 from datetime import datetime
@@ -12,86 +12,102 @@ from datetime import datetime
 import database as db
 import geo
 import config
+from services import roadnet
 from services.task_service import rider_latest_location
 
 
-def _parse_time(text):
-    try:
-        return datetime.strptime(text, "%Y-%m-%d %H:%M:%S")
-    except (TypeError, ValueError):
-        return datetime.now()
+def _history_hint(district):
+    """历史样本只作为参考信息，不再决定主路线。"""
+    rows = db.query_all(
+        "SELECT id, distance_m, created_at FROM route_history WHERE district = ? "
+        "ORDER BY id DESC LIMIT 20", (district,))
+    return rows
 
 
-def _clean_points(points):
-    out = []
-    for p in points:
-        if not out or (abs(out[-1]["lat"] - p["lat"]) > 1e-6 or
-                       abs(out[-1]["lng"] - p["lng"]) > 1e-6):
-            out.append({"lat": round(p["lat"], 6), "lng": round(p["lng"], 6)})
-    return out
+def _off_map_note(start, end):
+    """真实定位可能远离演示路网（例如在深圳打开页面），此时给出明确说明。"""
+    for name, point in (("当前位置", start), ("目的地", end)):
+        gap = roadnet.coverage_gap(point)
+        if gap > roadnet.COVERAGE_M:
+            return f"{name}距演示路网约 {gap / 1000:.0f} 公里，超出路网覆盖范围"
+    return None
 
 
-def recommend(task, rider_id):
+def _straight_plan(start, end, straight, stage, target, reason, samples):
+    points = geo.interpolate(start, end, 10)
+    dist = int(round(straight))
+    return {
+        "source": "straight",
+        "stage": stage,
+        "target": target,
+        "confidence": 0.0,
+        "points": points,
+        "distance_m": dist,
+        "duration_s": geo.eta_seconds(dist),
+        "steps": [],
+        "segments": [],
+        "traffic": {"levels": [0, 0, 0, 0], "names": roadnet.LEVEL_NAMES,
+                    "colors": roadnet.LEVEL_COLOR, "lengths": [0, 0, 0, 0],
+                    "ratio": [0, 0, 0, 0]},
+        "signals": 0,
+        "alternatives": [],
+        "strategy": "fastest",
+        "reason": reason,
+        "samples": samples,
+    }
+
+
+def recommend(task, rider_id, strategy="fastest", to=None):
     customer = db.query_one("SELECT * FROM customers WHERE id = ?", (task["customer_id"],))
     rider_loc = rider_latest_location(rider_id)
     start = {"lat": rider_loc["lat"], "lng": rider_loc["lng"]}
-    end = {"lat": customer["lat"], "lng": customer["lng"]}
+    stage = "pickup" if task["status"] in ("pending", "accepted") else "deliver"
+    if to in ("pickup", "deliver"):
+        stage = to
+    if stage == "pickup" and task.get("shop_lat") and task.get("shop_lng"):
+        end = {"lat": task["shop_lat"], "lng": task["shop_lng"]}
+        target = task.get("shop_name") or "取货商家"
+    else:
+        stage = "deliver"
+        end = {"lat": customer["lat"], "lng": customer["lng"]}
+        target = customer["name"]
     straight = geo.road_distance(start["lat"], start["lng"], end["lat"], end["lng"])
+    history = _history_hint(customer["district"])
 
-    history = db.query_all(
-        "SELECT * FROM route_history WHERE district = ? ORDER BY id DESC LIMIT 20",
-        (customer["district"],),
-    )
+    off_map = _off_map_note(start, end)
+    if off_map:
+        return _straight_plan(start, end, straight, stage, target,
+                              f"{off_map}，已按直线距离估算；配置高德 Key 后可获取真实路线",
+                              len(history))
 
-    best, best_score = None, None
-    for row in history:
-        pts = json.loads(row["points"])
-        if len(pts) < 2:
-            continue
-        sample_start = pts[0]
-        sample_len = geo.haversine(sample_start["lat"], sample_start["lng"],
-                                   end["lat"], end["lng"]) * config.ROAD_FACTOR
-        length_gap = abs(sample_len - straight)
-        age_days = max(0.0, (datetime.now() - _parse_time(row["created_at"])).total_seconds() / 86400)
-        # 距离越接近越好，越新越好；旧样本每天衰减 15 米权重
-        score = length_gap + age_days * 15
-        if best_score is None or score < best_score:
-            best, best_score = (row, pts), score
-
-    if best is None:
-        points = geo.interpolate(start, end, 10)
-        dist = int(round(straight))
+    try:
+        primary = roadnet.plan(start, end, strategy)
+        plans = roadnet.alternatives(start, end)
+        ratio = primary["summary"]["ratio"]
+        reason = (f"按路网与实时路况规划：畅通 {round(ratio[0] * 100)}%、"
+                  f"缓行 {round(ratio[1] * 100)}%、拥堵 {round(ratio[2] * 100)}%，"
+                  f"途经 {primary['signals']} 个红绿灯")
         return {
-            "source": "straight",
-            "confidence": 0.0,
-            "points": points,
-            "distance_m": dist,
-            "duration_s": geo.eta_seconds(dist),
-            "reason": f"{customer['district']} 暂无历史路线样本，已按直线距离估算，骑行后会自动沉淀为新样本",
-            "samples": 0,
+            "source": "roadnet",
+            "stage": stage,
+            "target": target,
+            "confidence": 0.92,
+            "points": primary["points"],
+            "distance_m": primary["distance_m"],
+            "duration_s": primary["duration_s"],
+            "steps": primary["steps"],
+            "segments": primary["segments"],
+            "traffic": primary["summary"],
+            "signals": primary["signals"],
+            "alternatives": plans,
+            "strategy": primary["strategy"],
+            "reason": reason,
+            "samples": len(history),
         }
-
-    row, pts = best
-    # 找到历史路线上离骑手最近的接入点
-    nearest_idx = min(
-        range(len(pts)),
-        key=lambda i: geo.haversine(start["lat"], start["lng"], pts[i]["lat"], pts[i]["lng"]),
-    )
-    route = _clean_points([start] + pts[nearest_idx:] + [end])
-    dist = int(round(geo.polyline_distance(route)))
-    diff_ratio = abs(dist - straight) / max(straight, 1)
-    confidence = round(max(0.35, min(0.96, 1 - diff_ratio * 0.8)), 2)
-    return {
-        "source": "history",
-        "confidence": confidence,
-        "points": route,
-        "distance_m": dist,
-        "duration_s": geo.eta_seconds(dist),
-        "reason": (f"命中 {customer['district']} 的历史路线 #{row['id']}"
-                   f"（样本长 {row['distance_m']} 米，接入点第 {nearest_idx + 1} 个节点）"),
-        "samples": len(history),
-        "history_task_id": row["task_id"],
-    }
+    except Exception as exc:  # 路网异常时不能挡住骑手
+        return _straight_plan(start, end, straight, stage, target,
+                              f"路网规划失败（{str(exc)[:40]}），已按直线距离估算",
+                              len(history))
 
 
 def history_list(limit=10):

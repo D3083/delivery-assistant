@@ -9,3 +9,9 @@ __pycache__/
 .vscode/
 .DS_Store
 Thumbs.db
+
+# 地图密钥（高德 Web 端 Key / 安全密钥）
+map.key
+
+# 大模型密钥（DeepSeek API Key）
+llm.key

@@ -1,11 +1,11 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1">
 <meta name="theme-color" content="#ee4d2d">
-<title>越南配送助手 · Saigon Delivery</title>
-<link rel="stylesheet" href="/static/css/app.css">
+<title>配送小助手 · 骑手工作台</title>
+<link rel="stylesheet" href="/static/css/app.css?v=28">
 </head>
 <body>
 <div class="phone">
@@ -13,61 +13,144 @@
   <div id="offlineBar">网络已断开，定位点已缓存，恢复后自动补传</div>
 
   <header class="topbar">
-    <div>
-      <div class="title">越南配送助手</div>
-      <div class="meta">TP.HCM · 骑手端 · <span id="riderName">未登录</span></div>
+    <div class="tb-left">
+      <button class="icon-btn" id="btnSideMenu" title="菜单">☰</button>
+      <span class="live" id="gpsPill"><span class="dot" id="gpsDot"></span><span id="gpsText">未开启定位</span></span>
     </div>
-    <div class="live"><span class="dot" id="gpsDot"></span><span id="gpsText">未开启定位</span></div>
+    <div class="tb-right">
+      <button class="ai-btn" id="btnAssistant" title="AI 小助手">🤖</button>
+      <button class="bell" id="btnBell" title="提醒">🔔<i id="bellCount">0</i></button>
+    </div>
   </header>
 
   <main>
     <!-- 任务 -->
     <section id="view-tasks" class="view active">
-      <div class="chips" id="chips">
-        <button class="chip active" data-status="all">全部</button>
-        <button class="chip" data-status="pending">待接单</button>
-        <button class="chip" data-status="accepted">已接单</button>
-        <button class="chip" data-status="picking">已取货</button>
-        <button class="chip" data-status="delivering">配送中</button>
-        <button class="chip" data-status="done">已完成</button>
+      <div class="page-banner" id="newsBanner">
+        <span>今日深圳有新订单，请点击「刷新列表」查看</span>
+        <button class="banner-act" id="bannerRefresh">刷新</button>
       </div>
-      <div class="section-title">
-        <span>配送任务</span>
-        <span><button class="btn sm ghost" id="refreshTasks">刷新</button></span>
+      <div class="seg-tabs" id="taskTabs">
+        <button class="seg active" data-tab="pending">新任务</button>
+        <button class="seg" data-tab="accepted">待取货</button>
+        <button class="seg" data-tab="delivering">配送中</button>
+        <button class="seg" data-tab="map">路线规划</button>
       </div>
-      <div id="taskList"></div>
+      <div class="order-summary" id="orderSummary">正在加载订单…</div>
+      <div id="taskList" class="task-list"></div>
+      <div class="bottom-bar">
+        <button class="bottom-side" id="btnSettings"><span>⚙</span>接单设置</button>
+        <button class="bottom-main" id="btnOnline"><i class="ring"></i><span id="onlineText">上线接单</span></button>
+      </div>
     </section>
 
     <!-- 地图 -->
     <section id="view-map" class="view">
-      <div id="mapWrap">
+      <div id="mapWrap" class="nav-screen mode-overview">
+        <div id="amapHost"></div>
         <canvas id="mapCanvas"></canvas>
-        <div class="map-hud">
-          <div>
-            <div class="no" id="mapTaskNo">未选择任务</div>
-            <div id="mapTaskAddr">点击任务卡片后进入地图查看</div>
-          </div>
-          <div style="text-align:right">
-            <div class="big" id="mapDistance">--</div>
-            <div id="mapEta">距客户</div>
-          </div>
+
+        <!-- ========== 概览态（图1） ========== -->
+        <div class="map-topbar">
+          <button class="mtb-btn" id="mapBack" title="返回">‹</button>
+          <span class="mtb-text">取送路线示意，非导航规划，请遵守交规</span>
+          <button class="mtb-btn" id="mapFeedback" title="反馈">⋯</button>
         </div>
-        <div class="map-legend">
-          <div><i style="background:#1c7ed6"></i>骑手当前位置</div>
-          <div><i style="background:#ee4d2d"></i>客户收货点</div>
-          <div><i style="background:#12b886"></i>推荐路线</div>
-          <div><i style="background:#adb5bd"></i>历史轨迹</div>
-        </div>
+
+        <div class="nav-bubble" id="navBubble">即将导航到下一个点</div>
+
         <div class="map-tools">
-          <button class="btn" id="mapCenter" title="回到骑手">◎</button>
-          <button class="btn" id="mapFit" title="显示全部">⤢</button>
+          <button class="tool-btn" id="mapMark" title="添加标记">＋</button>
+          <button class="tool-btn" id="btnLocate" title="定位">◎</button>
+          <button class="tool-btn" id="mapFit" title="刷新">⟳</button>
+          <button class="tool-btn" id="btnSim" title="模拟骑行">🚴</button>
         </div>
-      </div>
-      <div class="map-actions">
-        <button class="btn primary" id="btnLocate">开启实时定位</button>
-        <button class="btn ghost" id="btnStop">停止定位</button>
-        <button class="btn blue" id="btnRoute">推荐路线</button>
-        <button class="btn ghost" id="btnSim">模拟骑行</button>
+
+        <div class="map-brand"><b>深圳</b>配送导航</div>
+        <button class="ride-btn" id="btnRide" title="骑行导航">🚴</button>
+
+        <div class="task-sheet" id="taskSheet">
+          <div class="ts-head">
+            <div class="ts-remain"><span id="ovRemainPrefix">剩余</span> <b id="ovRemain">--</b> <span id="ovDeadline">分钟（--:-- 前送达）</span></div>
+            <div class="ts-no" id="ovNo">#--</div>
+          </div>
+
+          <div class="ts-rows">
+            <div class="ts-row">
+              <i class="ts-dot pickup">到</i>
+              <div class="ts-info">
+                <div class="ts-name" id="ovShopName">暂无进行中的订单</div>
+                <div class="ts-addr" id="ovShopAddr">到任务页点「导航」开始配送</div>
+              </div>
+              <button class="ts-nav" id="ovNavShop" title="进入导航">➤</button>
+            </div>
+            <div class="ts-row">
+              <i class="ts-dot deliver">送</i>
+              <div class="ts-info">
+                <div class="ts-name"><em class="ts-dist" id="ovCustDist">--</em><span id="ovCustAddr">--</span></div>
+                <div class="ts-addr" id="ovCustPhone">--</div>
+              </div>
+              <button class="ts-nav" id="ovNavCust" title="进入导航">➤</button>
+            </div>
+          </div>
+
+          <div class="ts-chip" id="ovArriveTip">建议到店时间 --:--</div>
+
+          <div class="ts-goods" id="ovGoods">货品 --</div>
+          <ul class="ts-items" id="ovItems"></ul>
+
+          <div class="ts-bar">
+            <button class="ts-act" data-sheet-act="call">联系</button>
+            <button class="ts-act" data-sheet-act="issue">遇到问题</button>
+            <button class="ts-act" data-sheet-act="transfer">定向转单</button>
+            <button class="ts-primary" id="ovPrimary" data-sheet-act="status">上报到店</button>
+          </div>
+        </div>
+
+        <!-- ========== 详细导航态（图2） ========== -->
+        <div class="nav-hud" id="navHud">
+          <div class="hud-main">
+            <div class="hud-arrow" id="hudIcon">↑</div>
+            <div class="hud-text">
+              <div class="hud-dist"><b id="hudDist">--</b> 米后</div>
+              <div class="hud-road" id="hudRoad">进入 --</div>
+            </div>
+          </div>
+          <div class="hud-stats">
+            <span id="hudRemain">--</span>
+            <span id="hudEta">--</span>
+            <span id="hudSignals">0 个</span>
+          </div>
+        </div>
+
+        <div class="speed-badge"><b id="hudSpeed">0</b><span>km/h</span></div>
+
+        <div class="map-side">
+          <button class="side-btn on" id="btnImmerse"><i>🧭</i><em>沉浸导航</em></button>
+          <button class="side-btn" id="btnMute"><i>🔊</i><em>语音播报</em></button>
+          <button class="side-btn" id="btnNorth"><i>➤</i><em>正北朝上</em></button>
+          <button class="side-btn" id="btnOverview"><i>⛶</i><em>全览</em></button>
+        </div>
+
+        <button class="alt-bubble" id="altBubble"><b id="altTitle">备选路线</b><span id="altSub">用时接近</span></button>
+
+        <div class="nav-foot" id="navFoot">
+          <div class="nf-top">
+            <button class="nf-back" id="navBack">‹ 返回</button>
+            <button class="nf-mid" id="nfOrders">送 0 单 ⌃</button>
+            <button class="nf-end" id="navEnd">⏻ 结束导航</button>
+          </div>
+          <div class="nf-remain"><span id="tsRemainPrefix">剩余</span> <b id="tsRemain">--</b> <span id="tsDeadline">分钟</span></div>
+          <div class="nf-addr" id="tsAddr">--</div>
+        </div>
+
+        <div class="zoom-ctl">
+          <button id="zoomIn" title="放大地图">＋</button>
+          <button id="zoomOut" title="缩小地图">－</button>
+          <button id="zoomReset" title="回到骑手位置">◎</button>
+        </div>
+
+        <div class="map-engine" id="mapEngine">演示底图</div>
       </div>
     </section>
 
@@ -78,6 +161,30 @@
         <span><button class="btn sm primary" id="btnCrawl">运行爬虫</button></span>
       </div>
       <div class="stat-grid" id="opsStats"></div>
+
+      <div class="card" id="autoCard">
+        <div class="me-card-title"><span>自动化爬虫</span><span id="autoState">运行中</span></div>
+        <div class="kv"><span class="k">运行频率</span><span class="v" id="autoFreq">每 5 分钟</span></div>
+        <div class="kv"><span class="k">下次巡检</span><span class="v" id="autoNext">--</span></div>
+        <div class="kv"><span class="k">上次运行</span><span class="v" id="autoLast">--</span></div>
+        <div class="kv"><span class="k">抓取页数 / 商品</span><span class="v" id="autoPages">--</span></div>
+        <div class="kv"><span class="k">AI 抽取覆盖</span><span class="v" id="autoAi">--</span></div>
+      </div>
+
+      <div class="section-title" style="margin-top:14px"><span>爬虫流水线</span>
+        <span id="pipelineAt" style="font-weight:400"></span></div>
+      <div class="card pipeline" id="pipelineBox">
+        <div class="empty">暂无运行记录，点右上角「运行爬虫」</div>
+      </div>
+
+      <div class="section-title" style="margin-top:14px"><span>热销商品 × 订单</span></div>
+      <div class="card" id="hotBox"><div class="empty">暂无订单数据</div></div>
+
+      <div class="section-title" style="margin-top:14px">
+        <span>商家商品 × 订单联动</span>
+        <span id="linkAt" style="font-weight:400"></span>
+      </div>
+      <div class="card" id="linkBox"><div class="empty">运行爬虫后展示商家商品与订单的对应关系</div></div>
 
       <div class="section-title" style="margin-top:16px">
         <span>商品资料（AI 抽取）</span>
@@ -94,19 +201,56 @@
 
     <!-- 我的 -->
     <section id="view-me" class="view">
-      <div class="profile-head">
-        <div class="avatar" id="meAvatar">阮</div>
-        <div>
-          <div class="name" id="meName">未登录</div>
-          <div class="sub" id="meSub">请先登录</div>
+      <div class="me-head" data-me="profile">
+        <div class="me-avatar" id="meAvatar">陈</div>
+        <div class="me-name" id="meName">未登录 ›</div>
+        <span class="me-badge">✦ 骑手 · 在线</span>
+      </div>
+
+      <div class="me-wallet">
+        <div class="mw-row">
+          <div class="mw-col">
+            <div class="mw-label">今日预计收入(元)</div>
+            <div class="mw-value" id="meIncome">0.00</div>
+            <div class="mw-link" data-me="income">我的账户 ›</div>
+          </div>
+          <div class="mw-col">
+            <div class="mw-label">今日完成单量(单)</div>
+            <div class="mw-value" id="meOrders">0</div>
+            <div class="mw-link" data-me="orders">订单统计 ›</div>
+          </div>
+        </div>
+        <div class="mw-links">
+          <button data-me="diag">◎ 定位诊断</button>
+          <button data-me="logs">⚠ 异常日志</button>
         </div>
       </div>
 
-      <div class="section-title" style="margin-top:14px">今日数据</div>
-      <div class="card" id="meStats"></div>
+      <div class="me-card">
+        <div class="me-card-title">工作必备</div>
+        <div class="me-grid">
+          <button data-me="settings"><i style="background:#e7f0ff">⚙</i><span>接单设置</span></button>
+          <button data-me="diagnose"><i style="background:#ffeee3">🏅</i><span>接单诊断</span></button>
+          <button data-me="heat"><i style="background:#ffe9e9">🔥</i><span>热力地图</span></button>
+          <button data-me="diag"><i style="background:#e6f7ee">◎</i><span>定位诊断</span></button>
+          <button data-me="logs"><i style="background:#fff4e6">⚠</i><span>异常日志</span></button>
+          <button data-me="guide"><i style="background:#eef1f4">📘</i><span>使用说明</span></button>
+        </div>
+      </div>
 
-      <div class="section-title" style="margin-top:6px">定位与网络诊断</div>
-      <div class="card">
+      <div class="me-card">
+        <button class="svc-row" id="meService">
+          <i class="svc-row-ico">🎧</i>
+          <span class="svc-row-main"><b>服务中心</b><em>AI 小助手 · 常见问题与申诉</em></span>
+          <span class="svc-row-arrow">›</span>
+        </button>
+      </div>
+
+      <div class="me-card" id="meDiagCard">
+        <div class="me-card-title">
+          <span>定位与网络诊断</span>
+          <button class="me-mini" id="meDiagRefresh">刷新</button>
+        </div>
         <div class="kv"><span class="k">定位权限</span><span class="v" id="diagPerm">未知</span></div>
         <div class="kv"><span class="k">定位状态</span><span class="v"><span class="dot-status" id="diagDot"></span><span id="diagState">未开启</span></span></div>
         <div class="kv"><span class="k">最近上报</span><span class="v" id="diagLast">--</span></div>
@@ -116,14 +260,45 @@
         <div class="kv"><span class="k">累计错误</span><span class="v" id="diagErr">0</span></div>
       </div>
 
-      <div class="section-title" style="margin-top:6px">异常日志（上报服务端）</div>
-      <div class="card" id="logBox"><div class="empty">暂无异常记录</div></div>
-
-      <div class="card" style="margin-top:10px; text-align:center">
-        <button class="btn ghost block" id="btnLogout">退出登录</button>
+      <div class="me-card" id="meLogCard">
+        <div class="me-card-title"><span>异常日志（上报服务端）</span></div>
+        <div id="logBox"><div class="empty">暂无异常记录</div></div>
       </div>
-      <div style="text-align:center;color:#adb5bd;font-size:10.5px;padding:6px 0 12px">
-        Flask + SQLite + 原生 HTML/CSS/JS · Canvas 地图 · v1.0
+
+      <button class="me-logout" id="btnLogout">退出登录</button>
+      <div class="me-version">
+        Flask + SQLite + 原生 HTML/CSS/JS · 高德地图 · v1.2
+      </div>
+    </section>
+
+    <!-- 服务中心（AI 小助手） -->
+    <section id="view-service" class="view">
+      <div class="svc-head">
+        <button class="svc-back" id="svcBack" title="返回">‹</button>
+        <div class="svc-title-wrap">
+          <div class="svc-title">服务中心</div>
+          <div class="svc-sub"><i class="svc-dot"></i>AI 小助手 · 在线</div>
+        </div>
+        <button class="svc-key" id="svcKeyBtn" title="大模型接入设置">🔑</button>
+      </div>
+
+      <div class="svc-chat" id="svcChat">
+        <div class="msg bot">
+          <span class="msg-avatar">🤖</span>
+          <div class="bubble">你好，我是配送小助手。接单、取货、超时、代收货款、定位这些问题都可以问我。</div>
+        </div>
+      </div>
+
+      <div class="svc-quick" id="svcQuick">
+        <button data-q="订单快超时了怎么办">订单快超时怎么办</button>
+        <button data-q="代收货款怎么结算">代收货款怎么结算</button>
+        <button data-q="到店取货后怎么操作">取货后怎么操作</button>
+        <button data-q="定位不准怎么处理">定位不准怎么办</button>
+      </div>
+
+      <div class="svc-input">
+        <input id="svcInput" placeholder="描述你的问题…" autocomplete="off">
+        <button id="svcSend">发送</button>
       </div>
     </section>
   </main>
@@ -135,10 +310,65 @@
     <div class="tab" data-view="me"><span class="ico">👤</span>我的</div>
   </nav>
 
+  <!-- 接单设置 -->
+  <section class="settings-page" id="settingsPage">
+    <header class="sp-head">
+      <button class="sp-back" id="spBack">‹</button>
+      <h2>接单设置</h2>
+      <span class="sp-head-pad"></span>
+    </header>
+
+    <div class="sp-body">
+      <div class="sp-mode">
+        <span>当前接单模式：</span>
+        <button class="sp-mode-btn" id="spMode"><b id="spModeText">派单模式</b> ▾</button>
+      </div>
+
+      <div class="sp-card">
+        <button class="sp-row" id="spLimitRow">
+          <span class="sp-label">同时接单量 <i class="sp-help">?</i></span>
+          <span class="sp-value"><b id="spLimit">5</b> 单 <em>›</em></span>
+        </button>
+
+        <div class="sp-sub-title">派单 <i class="sp-help">?</i></div>
+
+        <button class="sp-row" id="spAreaRow">
+          <span class="sp-label">常驻区域</span>
+          <span class="sp-value" id="spArea">南山区科技园科苑南路 <em>›</em></span>
+        </button>
+
+        <button class="sp-row" id="spSpecialRow">
+          <span class="sp-label">优先派特价单</span>
+          <span class="sp-value warn" id="spSpecial">未开启权限 <b>如何获取?</b></span>
+        </button>
+
+        <div class="sp-row static">
+          <div class="sp-auto">
+            <div class="sp-label">自动接派单</div>
+            <div class="sp-desc">开启后，派单助手计时结束时为你自动接单，数量不超过同时接单量。</div>
+          </div>
+          <button class="sp-switch" id="spAuto"><i></i></button>
+        </div>
+      </div>
+
+      <div class="sp-card">
+        <div class="sp-sub-title" style="padding-top:0">接单工具</div>
+        <div class="sp-tools">
+          <button class="sp-tool" data-tool="diag"><i class="t1">🏅</i><span>接单诊断</span></button>
+          <button class="sp-tool" data-tool="heat"><i class="t2">🔥</i><span>热力地图</span></button>
+          <button class="sp-tool" data-tool="scan"><i class="t3">▣</i><span>扫一扫</span></button>
+          <button class="sp-tool" data-tool="perm"><i class="t4">🔒</i><span>接单权限</span></button>
+          <button class="sp-tool" data-tool="base"><i class="t5">📋</i><span>基础设置</span></button>
+        </div>
+        <div class="sp-note">接单权限就是可以接什么类型的订单</div>
+      </div>
+    </div>
+  </section>
+
   <!-- 登录 -->
   <div id="login">
-    <h1>越南配送助手</h1>
-    <div class="sub">Saigon Delivery · 骑手工作台</div>
+    <h1>配送小助手</h1>
+    <div class="sub">同城配送 · 骑手工作台</div>
     <div class="field">
       <label>手机号</label>
       <input id="loginPhone" type="tel" value="13800000001" placeholder="请输入手机号">
@@ -154,14 +384,37 @@
     </div>
   </div>
 
+  <div class="area-picker" id="areaPicker">
+    <div class="ap-head">
+      <button class="ap-btn" id="apClose" title="返回">‹</button>
+      <div class="ap-title">设置常驻区域</div>
+      <button class="ap-done" id="apDone">保存</button>
+    </div>
+    <div class="ap-map" id="apMap"></div>
+    <div class="ap-pin">＋</div>
+    <div class="ap-panel">
+      <div class="ap-addr" id="apAddr">拖动地图或点一下地图，把中心点对准你的常驻区域</div>
+      <div class="ap-chips" id="apRadius">
+        <span>派单半径</span>
+        <button data-r="1">1 km</button>
+        <button data-r="3" class="on">3 km</button>
+        <button data-r="5">5 km</button>
+      </div>
+    </div>
+  </div>
+
   <div class="sheet-mask" id="mask"></div>
   <div class="sheet" id="sheet"></div>
   <div id="toast"></div>
 </div>
 
-<script src="/static/js/api.js?v=3"></script>
-<script src="/static/js/map.js?v=3"></script>
-<script src="/static/js/tracker.js?v=3"></script>
-<script src="/static/js/app.js?v=3"></script>
+<script src="/static/js/api.js?v=21"></script>
+<script src="/static/js/map.js?v=21"></script>
+<script src="/static/js/map_amap.js?v=21"></script>
+<script src="/static/js/tracker.js?v=21"></script>
+<script src="/static/js/app.js?v=28"></script>
 </body>
 </html>
+
+
+

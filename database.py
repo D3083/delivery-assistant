@@ -41,6 +41,11 @@ CREATE TABLE IF NOT EXISTS tasks (
     deadline      TEXT,
     accepted_at   TEXT,
     delivered_at  TEXT,
+    shop_name     TEXT,
+    shop_addr     TEXT,
+    shop_lat      REAL,
+    shop_lng      REAL,
+    items         TEXT,
     FOREIGN KEY (customer_id) REFERENCES customers(id)
 );
 
@@ -137,6 +142,14 @@ def init_db():
     conn = get_conn()
     try:
         conn.executescript(SCHEMA)
+        # 老库补列：取货商家信息（新增字段，忽略已存在的情况）
+        for col, decl in (("shop_name", "TEXT"), ("shop_addr", "TEXT"),
+                          ("shop_lat", "REAL"), ("shop_lng", "REAL"),
+                          ("items", "TEXT")):
+            try:
+                conn.execute(f"ALTER TABLE tasks ADD COLUMN {col} {decl}")
+            except Exception:
+                pass
         conn.commit()
     finally:
         conn.close()

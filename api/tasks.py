@@ -1,5 +1,5 @@
 """配送任务接口。"""
-from flask import Blueprint, g, request
+from flask import Blueprint, current_app, g, request
 
 from common import fail, login_required, ok
 from services import task_service as svc
@@ -13,9 +13,13 @@ def list_tasks():
     status = request.args.get("status", "all")
     keyword = request.args.get("keyword", "").strip()
     scope = request.args.get("scope", "mine")
+    pool = int(current_app.config.get("PENDING_POOL_MIN", 0) or 0)
+    if pool:
+        svc.ensure_pending_pool(pool)
     rider_id = None if scope == "all" else g.rider["id"]
     data = svc.list_tasks(rider_id, status, keyword)
-    return ok({"list": data, "total": len(data)})
+    scope_all = svc.list_tasks(rider_id, "all", keyword)
+    return ok({"list": data, "total": len(data), "summary": svc.summary_of(scope_all)})
 
 
 @bp.get("/tasks/<int:task_id>")

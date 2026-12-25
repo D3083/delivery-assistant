@@ -1,0 +1,38 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+
+jobs:
+  test:
+    name: 单元测试与接口测试
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 安装 Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: 安装依赖
+        run: pip install -r requirements.txt
+
+      - name: 运行测试（39 项）
+        run: python -m unittest discover -s tests -v
+
+      - name: 启动探活
+        run: |
+          python app.py &
+          for i in $(seq 1 20); do
+            sleep 1
+            if curl -sf http://127.0.0.1:5001/health > /dev/null; then
+              echo "服务已就绪"
+              curl -s http://127.0.0.1:5001/health
+              exit 0
+            fi
+          done
+          echo "服务未能启动" && exit 1
