@@ -21,7 +21,7 @@ jobs:
       - name: 安装依赖
         run: pip install -r requirements.txt
 
-      - name: 运行测试（41 项）
+      - name: 运行测试（47 项）
         run: python -m unittest discover -s tests -v
 
       - name: 启动探活

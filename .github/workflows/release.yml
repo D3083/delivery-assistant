@@ -1,0 +1,29 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: 打包并发布 Release
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 按仓库跟踪文件打包（天然排除 data / logs / *.key）
+        run: |
+          git archive --format=zip --prefix=delivery-assistant/ \
+            -o "delivery-assistant-${GITHUB_REF_NAME}.zip" HEAD
+          ls -lh "delivery-assistant-${GITHUB_REF_NAME}.zip"
+
+      - name: 创建 Release 并上传附件
+        uses: softprops/action-gh-release@v2
+        with:
+          name: 配送小助手 ${{ github.ref_name }}
+          files: delivery-assistant-${{ github.ref_name }}.zip
+          generate_release_notes: true
