@@ -7,7 +7,7 @@ LOG_DIR = os.path.join(BASE_DIR, "logs")
 DB_PATH = os.path.join(DATA_DIR, "delivery.db")
 
 # 版本号：接口 /meta/version 与 App「项目研发」页读取
-APP_VERSION = os.environ.get("APP_VERSION", "1.3.0")
+APP_VERSION = os.environ.get("APP_VERSION", "1.3.1")
 APP_NAME = "配送小助手"
 
 # 服务配置：端口避开毕业设计的 5000，方便两个项目同时开
