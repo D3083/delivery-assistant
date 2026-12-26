@@ -4,8 +4,10 @@
 网络不可用时自动退化为读取本地 mock 文件，保证演示环境随时可跑。
 """
 import os
+import pathlib
 import time
 from urllib.parse import urljoin, urlparse
+from urllib.request import url2pathname
 
 import requests
 from bs4 import BeautifulSoup
@@ -28,8 +30,9 @@ class ShopSpider:
 
     # ---------- 抓取 ----------
     def fetch(self, url):
-        if url.startswith("file:///"):
-            path = url[8:]
+        if url.startswith("file:"):
+            # 用 url2pathname 还原成系统路径：Linux 为 /home/...，Windows 为 C:\...
+            path = url2pathname(urlparse(url).path)
             with open(path, "r", encoding="utf-8") as fh:
                 self.pages += 1
                 return fh.read()
@@ -90,4 +93,5 @@ class ShopSpider:
 
 
 def local_file_base():
-    return "file:///" + os.path.join(config.MOCK_SITE_DIR, "").replace("\\", "/")
+    """mock 站点目录的 file:// 基地址：按系统生成标准 URL（Windows / Linux 通用）。"""
+    return pathlib.Path(os.path.join(config.MOCK_SITE_DIR, "")).as_uri() + "/"
