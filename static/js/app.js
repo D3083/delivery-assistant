@@ -85,6 +85,21 @@ function haversine(a, b) {
 }
 
 /* ---------------- 视图切换 ---------------- */
+/* 按登录角色渲染导航：运营模块只对管理员开放，骑手端不出现入口 */
+function applyRole(role) {
+  const isAdmin = (role || (S.rider && S.rider.role)) === 'admin';
+  const opsTab = document.querySelector('.tab[data-view="ops"]');
+  if (opsTab) opsTab.style.display = isAdmin ? '' : 'none';
+  if (!isAdmin && $('#view-ops').classList.contains('active')) switchView('tasks');
+  /* 异常日志属于运营侧数据，骑手端连入口带卡片一起隐藏 */
+  const logCard = $('#meLogCard');
+  if (logCard) logCard.style.display = isAdmin ? '' : 'none';
+  $$('[data-me="logs"]').forEach((el) => { el.style.display = isAdmin ? '' : 'none'; });
+  const badge = document.querySelector('.me-badge');
+  if (badge) badge.textContent = `✦ ${isAdmin ? '管理员' : '骑手'} · ${S.online ? '在线' : '离线'}`;
+  document.body.dataset.role = isAdmin ? 'admin' : 'rider';
+}
+
 function switchView(name) {
   $$('.view').forEach((v) => v.classList.toggle('active', v.id === 'view-' + name));
   $$('.tabbar .tab').forEach((t) => t.classList.toggle('active', t.dataset.view === name));
@@ -137,6 +152,7 @@ async function boot() {
     if (tbAvatar) tbAvatar.textContent = me.name.slice(0, 1);
     $('#meName').textContent = `${me.name} ›`;
     $('#meAvatar').textContent = me.name.slice(0, 1);
+    applyRole(me.role);
     renderMeStats(me);
     await tracker.initPermission();
     const latest = await API.get('/rider/location/latest');
@@ -199,7 +215,10 @@ function updateOnline() {
   const txt = $('#gpsText');
   if (txt && !tracker.simTimer) txt.textContent = running ? '上线中' : '下线中';
   const badge = document.querySelector('.me-badge');
-  if (badge) badge.textContent = `✦ 骑手 · ${running ? '在线' : '离线'}`;
+  if (badge) {
+    const isAdmin = (S.rider && S.rider.role) === 'admin';
+    badge.textContent = `✦ ${isAdmin ? '管理员' : '骑手'} · ${running ? '在线' : '离线'}`;
+  }
 }
 
 function filteredTasks() {
@@ -1081,9 +1100,15 @@ async function loadMe() {
   try {
     const me = await API.get('/auth/me');
     S.rider = me;
+    applyRole(me.role);
     renderMeStats(me);
-    const logs = await API.get('/ops/logs?limit=8');
     const box = $('#logBox');
+    /* 异常日志属于运营侧数据，骑手端整块已隐藏，不再请求 */
+    if (me.role !== 'admin') {
+      updateDiag();
+      return;
+    }
+    const logs = await API.get('/ops/logs?limit=8');
     if (!logs.list.length) {
       box.innerHTML = '<div class="empty">暂无异常记录</div>';
     } else {
@@ -1298,11 +1323,15 @@ function bindEvents() {
     updateDiag();
     toast('诊断信息已刷新');
   });
-  $('#btnLogout').addEventListener('click', () => {
+  $('#btnLogout').addEventListener('click', async () => {
+    API.post('/auth/logout').catch(() => {});
     API.setToken('');
     S.currentTask = null;
     S.route = null;
     S.currentRoute = null;
+    S.rider = null;
+    S.opsLoaded = false;
+    applyRole('rider');
     $('#login').classList.remove('hidden');
     toast('已退出登录');
   });

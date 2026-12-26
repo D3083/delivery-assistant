@@ -11,6 +11,7 @@ CREATE TABLE IF NOT EXISTS riders (
     phone         TEXT NOT NULL UNIQUE,
     password      TEXT NOT NULL,
     vehicle       TEXT DEFAULT '电动车',
+    role          TEXT DEFAULT 'rider',
     status        TEXT DEFAULT 'online',
     token         TEXT,
     created_at    TEXT DEFAULT (datetime('now','localtime'))
@@ -150,6 +151,12 @@ def init_db():
                 conn.execute(f"ALTER TABLE tasks ADD COLUMN {col} {decl}")
             except Exception:
                 pass
+        # 老库补列：账号角色（rider 骑手 / admin 管理员）
+        try:
+            conn.execute("ALTER TABLE riders ADD COLUMN role TEXT DEFAULT 'rider'")
+        except Exception:
+            pass
+        conn.execute("UPDATE riders SET role = 'rider' WHERE role IS NULL OR role = ''")
         conn.commit()
     finally:
         conn.close()

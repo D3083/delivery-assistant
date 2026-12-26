@@ -24,6 +24,7 @@ def login():
 
     token = uuid.uuid4().hex
     db.execute("UPDATE riders SET token = ?, status = 'online' WHERE id = ?", (token, rider["id"]))
+    role = rider.get("role") or "rider"
     return ok({
         "token": token,
         "rider": {
@@ -31,6 +32,8 @@ def login():
             "name": rider["name"],
             "phone": rider["phone"],
             "vehicle": rider["vehicle"],
+            "role": role,
+            "role_name": "管理员" if role == "admin" else "骑手",
         },
         "expire_hint": "演示环境 token 长期有效，重新登录会刷新",
     }, "登录成功")
@@ -47,6 +50,7 @@ def logout():
 @login_required
 def me():
     r = g.rider
+    role = r.get("role") or "rider"
     stat = db.query_one(
         "SELECT COUNT(*) AS total, "
         "SUM(CASE WHEN status='done' THEN 1 ELSE 0 END) AS done, "
@@ -54,6 +58,7 @@ def me():
         "FROM tasks WHERE rider_id = ?", (r["id"],))
     return ok({
         "id": r["id"], "name": r["name"], "phone": r["phone"], "vehicle": r["vehicle"],
+        "role": role, "role_name": "管理员" if role == "admin" else "骑手",
         "status": r["status"],
         "stats": {"total": stat["total"] or 0, "done": stat["done"] or 0,
                   "income_vnd": stat["income"] or 0},

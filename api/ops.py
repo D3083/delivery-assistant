@@ -1,8 +1,8 @@
-"""运营侧接口：汇总、商品、异常提醒、爬虫触发、日志。"""
-from flask import Blueprint, g, request
+﻿"""运营侧接口：汇总、商品、异常提醒、爬虫触发、日志（仅管理员账号可访问）。"""
+from flask import Blueprint, request
 
 import database as db
-from common import fail, login_required, ok
+from common import admin_required, fail, ok
 from crawler import pipeline
 from services import ops_service
 
@@ -10,13 +10,13 @@ bp = Blueprint("ops", __name__)
 
 
 @bp.get("/ops/summary")
-@login_required
+@admin_required
 def summary():
     return ok(ops_service.summary())
 
 
 @bp.get("/ops/products")
-@login_required
+@admin_required
 def products():
     keyword = request.args.get("keyword", "").strip()
     category = request.args.get("category", "").strip()
@@ -37,14 +37,14 @@ def products():
 
 
 @bp.get("/ops/alerts")
-@login_required
+@admin_required
 def alerts():
     status = request.args.get("status", "open")
     return ok({"list": ops_service.list_alerts(status)})
 
 
 @bp.post("/ops/alerts/<int:alert_id>/handle")
-@login_required
+@admin_required
 def handle_alert(alert_id):
     row = ops_service.handle_alert(alert_id)
     if not row:
@@ -53,7 +53,7 @@ def handle_alert(alert_id):
 
 
 @bp.post("/ops/crawler/run")
-@login_required
+@admin_required
 def run_crawler():
     body = request.get_json(silent=True) or {}
     limit = max(1, min(int(body.get("limit", 8)), 20))
@@ -62,7 +62,7 @@ def run_crawler():
 
 
 @bp.get("/ops/crawler/runs")
-@login_required
+@admin_required
 def crawl_runs():
     limit = min(request.args.get("limit", default=10, type=int), 50)
     rows = db.query_all("SELECT * FROM crawl_runs ORDER BY id DESC LIMIT ?", (limit,))
@@ -70,7 +70,7 @@ def crawl_runs():
 
 
 @bp.get("/ops/logs")
-@login_required
+@admin_required
 def logs():
     limit = min(request.args.get("limit", default=20, type=int), 100)
     rows = db.query_all(
@@ -86,3 +86,4 @@ def client_log():
     body.setdefault("ua", request.headers.get("User-Agent", ""))
     ops_service.client_log(body)
     return ok(message="已记录")
+

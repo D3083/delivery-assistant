@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1">
 <meta name="theme-color" content="#ee4d2d">
 <title>配送小助手 · 骑手工作台</title>
-<link rel="stylesheet" href="/static/css/app.css?v=29">
+<link rel="stylesheet" href="/static/css/app.css?v=30">
 </head>
 <body>
 <div class="phone">
@@ -306,7 +306,7 @@
   <nav class="tabbar">
     <div class="tab active" data-view="tasks"><span class="ico">📦</span>任务</div>
     <div class="tab" data-view="map"><span class="ico">🗺️</span>地图</div>
-    <div class="tab" data-view="ops"><span class="ico">📊</span>运营</div>
+    <div class="tab" data-view="ops" data-role="admin" style="display:none"><span class="ico">📊</span>运营</div>
     <div class="tab" data-view="me"><span class="ico">👤</span>我的</div>
   </nav>
 
@@ -379,8 +379,8 @@
     </div>
     <button id="btnLogin">登录</button>
     <div class="hint">
-      演示账号：13800000001 / 123456<br>
-      其他账号：13800000002 ~ 13800000004，密码相同
+      骑手账号：13800000001 / 123456（其他 02 ~ 04，密码相同）<br>
+      管理员账号：13900000000 / 123456（多出「运营」模块）
     </div>
   </div>
 
@@ -424,9 +424,10 @@
 <script src="/static/js/map.js?v=21"></script>
 <script src="/static/js/map_amap.js?v=21"></script>
 <script src="/static/js/tracker.js?v=21"></script>
-<script src="/static/js/app.js?v=30"></script>
+<script src="/static/js/app.js?v=32"></script>
 </body>
 </html>
+
 
 
 

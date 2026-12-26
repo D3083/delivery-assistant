@@ -50,3 +50,15 @@ def login_required(fn):
         return fn(*args, **kwargs)
 
     return wrapper
+
+
+def admin_required(fn):
+    """运营侧接口：仅管理员账号可访问，骑手账号返回 403。"""
+    @functools.wraps(fn)
+    @login_required
+    def wrapper(*args, **kwargs):
+        if (g.rider.get("role") or "rider") != "admin":
+            return fail(403, "无权限：该功能仅管理员账号可用", 403)
+        return fn(*args, **kwargs)
+
+    return wrapper

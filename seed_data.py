@@ -40,6 +40,9 @@ RIDERS = [
     ("刘敏", "13800000004", "电动车 · 粤B·D45678"),
 ]
 
+# 管理员账号：仅该角色可进入运营模块
+ADMIN = ("运营管理员", "13900000000", "admin")
+
 STATUS_PLAN = (["pending"] * 12 + ["accepted"] * 3 + ["picking"] * 2 +
                ["delivering"] * 2 + ["done"] * 5)
 
@@ -71,6 +74,17 @@ def _build_track(start, end, curve=0.0018, steps=14):
 def is_seeded():
     row = db.query_one("SELECT COUNT(*) AS c FROM riders")
     return bool(row and row["c"] > 0)
+
+
+def ensure_admin():
+    """保证管理员账号存在：老库升级后也能直接登录运营模块。"""
+    name, phone, _ = ADMIN
+    db.execute(
+        "INSERT OR IGNORE INTO riders(name, phone, password, vehicle, role, status) "
+        "VALUES (?,?,?,?,?,?)",
+        (name, phone, "123456", "运营中心", "admin", "online"),
+    )
+    db.execute("UPDATE riders SET role = 'admin' WHERE phone = ?", (phone,))
 
 
 SHOPS = [
@@ -159,10 +173,11 @@ def seed(force=False):
     # 骑手
     for name, phone, vehicle in RIDERS:
         db.execute(
-            "INSERT OR IGNORE INTO riders(name, phone, password, vehicle, status) "
-            "VALUES (?,?,?,?,?)",
-            (name, phone, "123456", vehicle, "online"),
+            "INSERT OR IGNORE INTO riders(name, phone, password, vehicle, role, status) "
+            "VALUES (?,?,?,?,?,?)",
+            (name, phone, "123456", vehicle, "rider", "online"),
         )
+    ensure_admin()
 
     # 客户
     info = {d[0]: d for d in DISTRICTS}

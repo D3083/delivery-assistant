@@ -45,6 +45,7 @@ def create_app():
     if seed_data.ensure_city():
         app.logger.info("检测到旧城市数据，已重建为深圳本地数据")
     seed_data.backfill_shops()
+    seed_data.ensure_admin()
 
     register_api(app)
 

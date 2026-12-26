@@ -1,4 +1,4 @@
-"""接口与爬虫单元测试。
+﻿"""接口与爬虫单元测试。
 
 运行：python -m unittest discover -s tests -v
 使用独立的临时数据库，不影响演示数据。
@@ -34,6 +34,20 @@ class BaseCase(unittest.TestCase):
                                json={"phone": "13800000001", "password": "123456"})
         cls.token = resp.get_json()["data"]["token"]
         cls.h = {"Authorization": f"Bearer {cls.token}"}
+        # 管理员账号：运营模块相关接口需要该角色
+        adm = cls.client.post("/api/v1/auth/login",
+                              json={"phone": "13900000000", "password": "123456"})
+        cls.admin_token = adm.get_json()["data"]["token"]
+        cls.admin_h = {"Authorization": f"Bearer {cls.admin_token}"}
+
+    @classmethod
+    def admin_headers(cls):
+        """重新登录管理员：登录会刷新 token，避免用例之间互相失效。"""
+        resp = cls.client.post("/api/v1/auth/login",
+                               json={"phone": "13900000000", "password": "123456"})
+        cls.admin_token = resp.get_json()["data"]["token"]
+        cls.admin_h = {"Authorization": f"Bearer {cls.admin_token}"}
+        return cls.admin_h
 
     def tearDown(self):
         pass
@@ -258,7 +272,7 @@ class CrawlerTest(BaseCase):
 
 class OpsTest(BaseCase):
     def test_summary(self):
-        r = self.client.get("/api/v1/ops/summary", headers=self.h)
+        r = self.client.get("/api/v1/ops/summary", headers=self.admin_headers())
         data = r.get_json()["data"]
         self.assertIn("orders", data)
         self.assertIn("today_total", data["orders"])
@@ -275,8 +289,40 @@ class OpsTest(BaseCase):
         row = db.query_one("SELECT * FROM ops_alerts WHERE status = 'open' LIMIT 1")
         if not row:
             self.skipTest("无待处理提醒")
-        r = self.client.post(f"/api/v1/ops/alerts/{row['id']}/handle", headers=self.h)
+        r = self.client.post(f"/api/v1/ops/alerts/{row['id']}/handle", headers=self.admin_headers())
         self.assertEqual(r.get_json()["data"]["status"], "handled")
+
+    def test_rider_cannot_open_ops(self):
+        """骑手账号访问运营任何接口都应 403。"""
+        for path in ("/api/v1/ops/summary", "/api/v1/ops/products",
+                     "/api/v1/ops/alerts", "/api/v1/ops/logs"):
+            r = self.client.get(path, headers=self.h)
+            self.assertEqual(r.status_code, 403, path)
+            self.assertEqual(r.get_json()["code"], 403)
+
+    def test_rider_cannot_run_crawler(self):
+        r = self.client.post("/api/v1/ops/crawler/run", json={"limit": 1}, headers=self.h)
+        self.assertEqual(r.status_code, 403)
+
+    def test_admin_can_open_ops(self):
+        r = self.client.get("/api/v1/ops/summary", headers=self.admin_headers())
+        self.assertEqual(r.get_json()["code"], 0)
+
+    def test_login_returns_role(self):
+        rider = self.client.post("/api/v1/auth/login",
+                                 json={"phone": "13800000002", "password": "123456"})
+        self.assertEqual(rider.get_json()["data"]["rider"]["role"], "rider")
+        adm = self.client.post("/api/v1/auth/login",
+                               json={"phone": "13900000000", "password": "123456"})
+        self.assertEqual(adm.get_json()["data"]["rider"]["role"], "admin")
+
+    def test_me_returns_role(self):
+        r = self.client.get("/api/v1/auth/me", headers=self.admin_headers())
+        self.assertEqual(r.get_json()["data"]["role"], "admin")
+
+    def test_ops_requires_login(self):
+        r = self.client.get("/api/v1/ops/summary")
+        self.assertEqual(r.status_code, 401)
 
     def test_client_log(self):
         r = self.client.post("/api/v1/client-log",
@@ -380,3 +426,4 @@ class MetaTest(BaseCase):
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
+
