@@ -2,7 +2,14 @@
 
 遵循「一个版本一次交付」的原则，每次改动都记录可验证的结果，便于回溯与面试讲解。
 
-## v1.3.0（当前）
+## 未发布
+
+**修复**
+
+- 爬虫本地兜底抓取在 Linux 下路径错误：`local_file_base()` 改用 `pathlib.Path.as_uri()` 生成标准 `file://` URL，`fetch()` 改用 `urlparse().path` + `url2pathname()` 还原系统路径。此前 Linux 下截取 URL 后丢失前导 `/`，3 个爬虫用例报 `FileNotFoundError`，导致 GitHub Actions（ubuntu-latest）长期失败。
+- CI：单测失败时把失败用例与异常摘要以注解（annotation）输出，Actions 日志需登录才能查看，注解可公开排查。
+
+## v1.3.0
 
 **新增**
 
