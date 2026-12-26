@@ -22,7 +22,20 @@ jobs:
         run: pip install -r requirements.txt
 
       - name: 运行测试（47 项）
-        run: python -m unittest discover -s tests -v
+        run: |
+          set +e
+          python -m unittest discover -s tests -v > test.log 2>&1
+          code=$?
+          tail -n 40 test.log
+          if [ "$code" -ne 0 ]; then
+            # 日志需登录才能看，失败概要同步为注解，便于公开排查
+            echo "::error::单测未通过，以下为失败概要"
+            grep -E "^(FAIL|ERROR): " test.log | head -n 8 \
+              | sed -e 's/%/%25/g' -e 's/^/::error::/' || true
+            grep -E "AssertionError|ModuleNotFoundError|ImportError|OperationalError|sqlite3\.[A-Za-z]+Error|KeyError|TypeError" test.log \
+              | head -n 2 | sed -e 's/%/%25/g' -e 's/^/::error::/' || true
+          fi
+          exit $code
 
       - name: 启动探活
         run: |
