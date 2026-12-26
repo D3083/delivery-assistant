@@ -1092,3 +1092,14 @@ nav.tabbar .tab.active .ico { filter: none; }
 
 /* ---- 接单设置：常驻区域坐标提示 ---- */
 .sp-coord { display: block; font-size: 11px; color: #adb5bd; font-style: normal; margin-top: 2px; }
+
+/* 居中弹窗：送达距离校验、到达提示等强提醒 */
+.dlg-mask{position:fixed;inset:0;background:rgba(15,23,42,.45);z-index:1300;display:none}
+.dlg-mask.show{display:block}
+.dlg{position:fixed;left:50%;top:46%;transform:translate(-50%,-50%);width:80%;max-width:330px;background:#fff;border-radius:16px;padding:22px 18px 16px;z-index:1301;display:none;text-align:center;box-shadow:0 12px 40px rgba(15,23,42,.25)}
+.dlg.show{display:block;animation:dlgIn .18s ease-out}
+@keyframes dlgIn{from{opacity:0;transform:translate(-50%,-46%) scale(.94)}to{opacity:1;transform:translate(-50%,-50%) scale(1)}}
+.dlg-icon{font-size:32px;line-height:1}
+.dlg-title{margin-top:10px;font-size:16px;font-weight:700;color:#111827}
+.dlg-text{margin-top:8px;font-size:13px;line-height:1.7;color:#6b7280}
+.dlg-actions{margin-top:16px}

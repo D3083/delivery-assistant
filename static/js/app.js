@@ -304,14 +304,32 @@ async function acceptTask(id) {
 }
 
 async function changeStatus(id, status) {
+  /* 送达前先本地校验距离，不在签收点 10 米内直接弹居中提示，不发请求 */
+  if (status === 'done') {
+    const t = S.tasks.find((x) => x.id === id) || S.currentTask;
+    const d = distanceToCustomer(t, S.lastPoint);
+    if (d != null && d > ARRIVE_RADIUS) {
+      showDialog('你未到达送货点附近',
+        `当前距签收点约 ${Math.round(d)} 米，进入 ${ARRIVE_RADIUS} 米范围内才能确认送达`);
+      return;
+    }
+  }
   try {
     const data = await API.post(`/tasks/${id}/status`, { status });
+    if (status === 'done') finishNavigation();
     toast(status === 'done' ? '已送达，轨迹已沉淀为路线样本' : '状态已更新');
     await loadTasks();
     if (status === 'done' && data.route_summary) {
       toast(`本次路线 ${fmtDistance(data.route_summary.distance_m)}，已加入推荐样本库`, 2600);
     }
-  } catch (err) { toast(err.message); }
+  } catch (err) {
+    /* 后端兜底校验（无本地定位、定位过期等情况）同样弹居中提示 */
+    if (status === 'done' && err.message && err.message.indexOf('未到达送货点') >= 0) {
+      showDialog('你未到达送货点附近', err.message);
+      return;
+    }
+    toast(err.message);
+  }
 }
 
 /* ---------------- 任务详情弹层 ---------------- */
@@ -325,6 +343,46 @@ function openSheet(html) {
 function closeSheet() {
   $('#sheet').classList.remove('show');
   $('#mask').classList.remove('show');
+}
+
+/* ---------------- 居中弹窗与导航收尾 ---------------- */
+/* 与后端 config.ARRIVE_RADIUS_M 保持一致：签收点 10 米内才允许确认送达 */
+const ARRIVE_RADIUS = 10;
+
+function showDialog(title, text, okText = '知道了', icon = '📍') {
+  $('#dlgTitle').textContent = title;
+  $('#dlgText').textContent = text || '';
+  $('#dlgOk').textContent = okText;
+  $('#dlgIcon').textContent = icon;
+  $('#dlgMask').classList.add('show');
+  $('#dlg').classList.add('show');
+}
+
+function hideDialog() {
+  $('#dlgMask').classList.remove('show');
+  $('#dlg').classList.remove('show');
+}
+
+/* 结束导航：清路线、清当前订单、退出详细导航态；可在任何视图调用 */
+function finishNavigation(message) {
+  speak('');
+  S.route = null;
+  S.currentRoute = null;
+  S.currentTask = null;
+  S.arrived = false;
+  S.traveled = 0;
+  if (S.map && S.map.setData) {
+    S.map.setData({ route: [], segments: [], track: [], shop: null, customer: null });
+  }
+  renderTaskCard(null);
+  if (S.mapMode === 'nav') setMapMode('overview');
+  if (message) toast(message, 3200);
+}
+
+/* 骑手当前定位到本单签收点的直线距离（米）；无定位或无订单时返回 null */
+function distanceToCustomer(task, point) {
+  if (!task || !point || task.customer_lat == null) return null;
+  return haversine(point, { lat: task.customer_lat, lng: task.customer_lng });
 }
 
 /* ---------------- 接单设置 ---------------- */
@@ -750,6 +808,7 @@ async function selectTaskOnMap(taskId, strategy) {
   try {
     const t = await API.get(`/tasks/${taskId}`);
     S.currentTask = t;
+    S.arrived = false;
     tracker.setTask(t.id);
     const q = `?to=${t.stage === 'pickup' ? 'pickup' : 'deliver'}`
       + (strategy ? `&strategy=${strategy}` : '');
@@ -802,12 +861,16 @@ function updateCardDistance(p) {
     : { lat: t.customer_lat, lng: t.customer_lng };
   if (target.lat == null) return;
   const d = Math.round(haversine(p, target) * 1.28);
-  $('#tsDist').textContent = fmtDistance(d);
+  /* 概览态与详细导航态的距离节点不同，逐个判空，避免抛错中断定位回调 */
+  const distEl = $('#tsDist') || $('#ovCustDist');
+  if (distEl) distEl.textContent = fmtDistance(d);
   if (S.route) {
     renderNav(progressOnRoute(S.route.points, p));
   } else {
-    $('#hudRemain').textContent = fmtDistance(d);
-    $('#hudEta').textContent = `${Math.max(1, Math.round(d / 4.2 / 60))} 分钟`;
+    const remain = $('#hudRemain');
+    const eta = $('#hudEta');
+    if (remain) remain.textContent = fmtDistance(d);
+    if (eta) eta.textContent = `${Math.max(1, Math.round(d / 4.2 / 60))} 分钟`;
   }
 }
 
@@ -1429,6 +1492,8 @@ function bindEvents() {
 
   /* 弹层 */
   $('#mask').addEventListener('click', closeSheet);
+  $('#dlgOk').addEventListener('click', hideDialog);
+  $('#dlgMask').addEventListener('click', hideDialog);
   $('#sheet').addEventListener('click', (e) => {
     const btn = e.target.closest('[data-act]');
     if (!btn) return;
@@ -1438,13 +1503,9 @@ function bindEvents() {
 
   /* 地图：返回 / 结束导航 / 定位 / 重新规划 / 模拟骑行 */
   $('#mapBack').addEventListener('click', () => switchView('tasks'));
+  /* 手动结束导航：随时可点，清路线并回任务页 */
   $('#navEnd').addEventListener('click', () => {
-    speak('');
-    S.route = null;
-    S.currentRoute = null;
-    S.currentTask = null;
-    S.map.setData({ route: [], segments: [], track: [], shop: null, customer: null });
-    renderTaskCard(null);
+    finishNavigation();
     switchView('tasks');
     toast('已结束本次导航');
   });
@@ -1624,9 +1685,18 @@ function bindEvents() {
     if (heading != null) riderPatch.heading = heading;
     S.map.setRider(riderPatch);
     const speed = p.speed ? Math.round(p.speed * 3.6) : 0;
-    $('#hudSpeed').textContent = speed;
+    const speedEl = $('#hudSpeed');
+    if (speedEl) speedEl.textContent = speed;
 
     if (S.currentTask) updateCardDistance(p);
+    /* 到达签收点 10 米内：自动结束导航并提示（不依赖路线对象，概览/导航态都生效） */
+    if (S.currentTask && !S.arrived && S.currentTask.stage === 'deliver') {
+      const d = distanceToCustomer(S.currentTask, p);
+      if (d != null && d <= ARRIVE_RADIUS) {
+        S.arrived = true;
+        finishNavigation('你已到达目的地附近，导航结束');
+      }
+    }
     /* 跟随开关：用户手动拖动地图后不再自动回中，点 ◎ 恢复 */
     if (S.follow && S.map.centerOn) S.map.centerOn('rider');
     updateDiag();

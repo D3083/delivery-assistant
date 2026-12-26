@@ -294,16 +294,26 @@ class OpsTest(BaseCase):
 
 
 class DeliverTest(BaseCase):
+    def _report_track(self, tid, tag, near_customer=True):
+        """上报一条配送轨迹：末点默认落在签收点坐标上（模拟已到达）。"""
+        cust = db.query_one(
+            "SELECT c.lat, c.lng FROM tasks t JOIN customers c ON c.id = t.customer_id "
+            "WHERE t.id = ?", (tid,))
+        points = [{"lat": cust["lat"] + 0.002, "lng": cust["lng"] + 0.002,
+                   "client_id": f"{tag}-a"},
+                  {"lat": cust["lat"] + 0.001, "lng": cust["lng"] + 0.001,
+                   "client_id": f"{tag}-b"}]
+        if near_customer:
+            points.append({"lat": cust["lat"], "lng": cust["lng"], "client_id": f"{tag}-c"})
+        self.client.post("/api/v1/rider/location",
+                         json={"task_id": tid, "points": points}, headers=self.h)
+
     def test_full_flow(self):
         task = db.query_one(
             "SELECT * FROM tasks WHERE status = 'pending' AND rider_id IS NULL ORDER BY id LIMIT 1")
         tid = task["id"]
         self.client.post(f"/api/v1/tasks/{tid}/accept", headers=self.h)
-        for i in range(3):
-            self.client.post("/api/v1/rider/location",
-                             json={"task_id": tid, "points": [
-                                 {"lat": 10.779 + i * 0.001, "lng": 106.700 + i * 0.001,
-                                  "client_id": f"flow-{i}"}]}, headers=self.h)
+        self._report_track(tid, "flow")
         for step in ("picking", "delivering", "done"):
             r = self.client.post(f"/api/v1/tasks/{tid}/status",
                                  json={"status": step}, headers=self.h)
@@ -318,15 +328,38 @@ class DeliverTest(BaseCase):
             "SELECT * FROM tasks WHERE status = 'pending' AND rider_id IS NULL ORDER BY id DESC LIMIT 1")
         tid = task["id"]
         self.client.post(f"/api/v1/tasks/{tid}/accept", headers=self.h)
-        self.client.post(f"/api/v1/rider/location",
-                         json={"task_id": tid, "points": [
-                             {"lat": 10.779, "lng": 106.700, "client_id": f"rh-{tid}-1"},
-                             {"lat": 10.781, "lng": 106.702, "client_id": f"rh-{tid}-2"}]},
-                         headers=self.h)
+        self._report_track(tid, f"rh-{tid}")
         for step in ("picking", "delivering", "done"):
             self.client.post(f"/api/v1/tasks/{tid}/status", json={"status": step}, headers=self.h)
         after = db.query_one("SELECT COUNT(*) AS c FROM route_history")["c"]
         self.assertEqual(after, before + 1)
+
+    def test_deliver_rejected_out_of_range(self):
+        """距签收点超过 10 米时不允许确认送达，订单保持配送中。"""
+        task = db.query_one(
+            "SELECT * FROM tasks WHERE status = 'pending' AND rider_id IS NULL ORDER BY id LIMIT 1")
+        tid = task["id"]
+        self.client.post(f"/api/v1/tasks/{tid}/accept", headers=self.h)
+        self._report_track(tid, f"far-{tid}", near_customer=False)
+        for step in ("picking", "delivering"):
+            self.client.post(f"/api/v1/tasks/{tid}/status", json={"status": step}, headers=self.h)
+        r = self.client.post(f"/api/v1/tasks/{tid}/status", json={"status": "done"}, headers=self.h)
+        body = r.get_json()
+        self.assertEqual(body["code"], 400)
+        self.assertIn("未到达送货点附近", body["message"])
+        detail = self.client.get(f"/api/v1/tasks/{tid}", headers=self.h).get_json()["data"]
+        self.assertEqual(detail["status"], "delivering")
+
+    def test_deliver_allowed_within_radius(self):
+        """进入签收点 10 米范围内即可确认送达。"""
+        task = db.query_one(
+            "SELECT * FROM tasks WHERE status = 'pending' AND rider_id IS NULL ORDER BY id DESC LIMIT 1")
+        tid = task["id"]
+        self.client.post(f"/api/v1/tasks/{tid}/accept", headers=self.h)
+        self._report_track(tid, f"near-{tid}")
+        for step in ("picking", "delivering", "done"):
+            r = self.client.post(f"/api/v1/tasks/{tid}/status", json={"status": step}, headers=self.h)
+        self.assertEqual(r.get_json()["code"], 0)
 
 
 class MetaTest(BaseCase):

@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1">
 <meta name="theme-color" content="#ee4d2d">
 <title>配送小助手 · 骑手工作台</title>
-<link rel="stylesheet" href="/static/css/app.css?v=28">
+<link rel="stylesheet" href="/static/css/app.css?v=29">
 </head>
 <body>
 <div class="phone">
@@ -405,6 +405,18 @@
 
   <div class="sheet-mask" id="mask"></div>
   <div class="sheet" id="sheet"></div>
+
+  <!-- 居中弹窗：送达距离校验、到达提示等需要用户确认的场景 -->
+  <div class="dlg-mask" id="dlgMask"></div>
+  <div class="dlg" id="dlg" role="dialog" aria-modal="true">
+    <div class="dlg-icon" id="dlgIcon">📍</div>
+    <div class="dlg-title" id="dlgTitle"></div>
+    <div class="dlg-text" id="dlgText"></div>
+    <div class="dlg-actions">
+      <button class="btn primary block" id="dlgOk">知道了</button>
+    </div>
+  </div>
+
   <div id="toast"></div>
 </div>
 
@@ -412,9 +424,11 @@
 <script src="/static/js/map.js?v=21"></script>
 <script src="/static/js/map_amap.js?v=21"></script>
 <script src="/static/js/tracker.js?v=21"></script>
-<script src="/static/js/app.js?v=28"></script>
+<script src="/static/js/app.js?v=30"></script>
 </body>
 </html>
+
+
 
 
 

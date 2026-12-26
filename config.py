@@ -21,6 +21,8 @@ DEFAULT_PASSWORD = "123456"
 # 派送参数：市区电动车平均速度 m/s，道路绕行系数
 AVG_SPEED_MPS = 4.2
 ROAD_FACTOR = 1.28
+# 确认送达的地理围栏：骑手最新定位距签收点超过该距离则不允许点送达
+ARRIVE_RADIUS_M = float(os.environ.get("ARRIVE_RADIUS_M", "10"))
 
 # 大模型抽取配置（可选）：不配置也能跑，自动退化为规则抽取
 AI_API_BASE = os.environ.get("AI_API_BASE", "").rstrip("/")

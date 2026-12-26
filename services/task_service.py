@@ -3,6 +3,7 @@ import json
 import random
 from datetime import datetime, timedelta
 
+import config
 import database as db
 import geo
 
@@ -212,6 +213,15 @@ def deliver_task(task_id, rider_id):
     if not task:
         return None, "任务不存在"
     customer = db.query_one("SELECT * FROM customers WHERE id = ?", (task["customer_id"],))
+
+    # 送达距离校验：必须在签收点 ARRIVE_RADIUS_M 范围内，按设备最新定位计算
+    loc = rider_latest_location(rider_id)
+    radius = float(getattr(config, "ARRIVE_RADIUS_M", 10))
+    dist = geo.haversine(loc["lat"], loc["lng"], customer["lat"], customer["lng"])
+    if dist > radius:
+        return None, (f"你未到达送货点附近，当前距签收点约 {int(round(dist))} 米，"
+                      f"需进入 {int(radius)} 米范围内才能确认送达")
+
     points = db.query_all(
         "SELECT lat, lng FROM locations WHERE task_id = ? AND rider_id = ? ORDER BY id ASC",
         (task_id, rider_id),
